@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Model Explainability &amp; Trade-Off Analysis</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #222;
+    background: #fff;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 30px 20px 60px;
+  }
+
+  h1 { font-size: 26px; margin-bottom: 6px; }
+  h2 { font-size: 20px; margin-top: 40px; margin-bottom: 10px; border-bottom: 2px solid #ddd; padding-bottom: 6px; }
+  h3 { font-size: 16px; margin-bottom: 6px; }
+  h4 { font-size: 15px; margin-bottom: 4px; }
+  p  { margin-bottom: 12px; }
+
+  .subtitle { color: #555; font-size: 14px; margin-bottom: 30px; }
+
+  /* domain intro cards */
+  .intro-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .intro-card {
+    flex: 1 1 200px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 14px;
+    background: #f9f9f9;
+  }
+  .intro-card h3 { font-size: 14px; margin-bottom: 4px; }
+  .intro-card p  { font-size: 13px; color: #444; margin: 0; }
+
+  /* table */
+  .table-wrap { overflow-x: auto; margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    background: #f0f0f0;
+    text-align: left;
+    padding: 10px 12px;
+    border: 1px solid #ccc;
+    font-weight: bold;
+  }
+  td { padding: 9px 12px; border: 1px solid #ddd; vertical-align: top; }
+  tr:nth-child(even) td { background: #fafafa; }
+
+  /* color-coded domain labels */
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .tag-nlp     { background: #ede9ff; color: #5a3fa0; }
+  .tag-vision  { background: #e3f0ff; color: #1a5fa8; }
+  .tag-tabular { background: #e6f9ec; color: #1e7a3c; }
+
+  .speed-fast   { color: #1e7a3c; font-weight: bold; }
+  .speed-medium { color: #a06010; font-weight: bold; }
+  .expl-high    { color: #1a5fa8; font-weight: bold; }
+  .expl-medium  { color: #a06010; font-weight: bold; }
+  .expl-low     { color: #b02020; font-weight: bold; }
+
+  /* analysis cards */
+  .analysis-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .acard {
+    flex: 1 1 260px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 16px;
+  }
+  .acard.nlp     { border-top: 4px solid #7c5cbf; }
+  .acard.vision  { border-top: 4px solid #2979c8; }
+  .acard.tabular { border-top: 4px solid #2e9e52; }
+  .acard-domain  { font-size: 11px; font-weight: bold; text-transform: uppercase; color: #888; margin-bottom: 6px; }
+  .acard p       { font-size: 13px; color: #333; }
+
+  .sw-list { list-style: none; padding: 0; margin: 6px 0 0; }
+  .sw-list li { font-size: 13px; padding: 2px 0 2px 18px; position: relative; color: #333; }
+  .sw-list.strength li::before { content: '↑'; position: absolute; left: 0; color: #2e9e52; }
+  .sw-list.weakness li::before { content: '↓'; position: absolute; left: 0; color: #c0392b; }
+
+  /* reco cards */
+  .reco-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 16px;
+  }
+  .reco-card {
+    flex: 1 1 240px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 14px;
+    background: #f9f9f9;
+  }
+  .reco-card .scenario { font-size: 11px; color: #888; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .reco-card p { font-size: 13px; color: #333; margin: 0; }
+
+  /* conclusion box */
+  .conclusion-box {
+    border-left: 4px solid #2979c8;
+    padding: 16px 20px;
+    background: #f5f9ff;
+    margin-top: 16px;
+    border-radius: 0 6px 6px 0;
+  }
+  .conclusion-box p { font-size: 14px; }
+</style>
+</head>
+<body>
+
+<h1>AI Model Selection &amp; Explainability Trade-Offs</h1>
+<p class="subtitle">A decision matrix comparing pre-trained models across NLP, Computer Vision, and Tabular domains — evaluating size, accuracy, speed, and interpretability.</p>
+
+<!-- INTRODUCTION -->
+<h2>1. Introduction</h2>
+<p>Benchmark accuracy is not the whole story. A model at 95% ImageNet Top-1 that needs 600ms per inference is not usable in a real-time mobile app. A model with strong classification numbers but no interpretability pathway is a compliance problem in healthcare or finance, where someone has to be able to explain why a decision was made.</p>
+<p>Explainability is its own trade-off axis, and it cuts differently by model family. Tree ensembles give you feature importance out of the box. Transformers can surface attention weights and SHAP approximations, but running those tools at scale is expensive. Picking the right model means thinking about the deployment environment, the regulatory context, and what "explaining a prediction" actually needs to look like for the people who will use it.</p>
+<p>This artifact looks at six pre-trained models across three domains: NLP/Generative AI (GPT-4o-mini, BERT-base), Computer Vision (MobileNetV3, EfficientNet-B4), and Tabular Data (XGBoost, LightGBM). Each model is compared on parameter count, benchmark accuracy, inference speed, explainability tooling, and deployment fit.</p>
+
+<div class="intro-grid">
+  <div class="intro-card">
+    <h3>🧠 NLP / Generative AI</h3>
+    <p>Transformer architectures for language understanding and generation. Trade-off: large parameter counts vs. context understanding quality.</p>
+  </div>
+  <div class="intro-card">
+    <h3>👁️ Computer Vision</h3>
+    <p>CNN/MBConv architectures for image tasks. Trade-off: edge deployment constraints vs. classification depth.</p>
+  </div>
+  <div class="intro-card">
+    <h3>📊 Tabular Data</h3>
+    <p>Gradient boosting ensembles for structured data. Trade-off: accuracy-speed balance with inherently interpretable outputs.</p>
+  </div>
+  <div class="intro-card">
+    <h3>🔍 Explainability Methods</h3>
+    <p>SHAP, attention visualization, LIME, and feature importance — the tools available vary by model family and domain.</p>
+  </div>
+</div>
+
+<!-- METHODOLOGY -->
+<h2>2. Methodology</h2>
+<p>Each domain gets two models: one lightweight enough for edge or mobile use, one larger option for server-side deployment. The goal was to make the trade-offs concrete rather than abstract — it's easier to reason about choices when you're comparing MobileNetV3 at 5ms on CPU against EfficientNet-B4 at 200ms, rather than just "small vs. large."</p>
+<p>Benchmark figures come from Papers With Code (ImageNet, GLUE/SuperGLUE leaderboards), Hugging Face model cards, original model papers (MobileNetV3, EfficientNet, GPT-4 Technical Report), and XGBoost/LightGBM documentation. Inference speeds are single-sample CPU latency unless marked GPU. Parameter counts are from publicly documented base configurations.</p>
+<p>Explainability ratings — Low, Medium, High — are relative to what's actually usable in practice for that model family. High for a tree model means SHAP TreeExplainer runs efficiently and native feature importance is built in. High for a neural network means gradient or attention methods are available and produce interpretable outputs without prohibitive compute overhead.</p>
+
+<!-- DECISION MATRIX -->
+<h2>3. Decision Matrix</h2>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th>Domain</th>
+        <th>Parameters</th>
+        <th>Accuracy / Score</th>
+        <th>Inference Speed</th>
+        <th>Explainability</th>
+        <th>Memory</th>
+        <th>Best Deployment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>GPT-4o-mini</strong><br><small>OpenAI · 2024</small></td>
+        <td><span class="tag tag-nlp">NLP / GenAI</span></td>
+        <td>~8B (est.)</td>
+        <td>MMLU: 82%</td>
+        <td><span class="speed-medium">Medium</span><br><small>~300ms (API)</small></td>
+        <td><span class="expl-medium">Medium</span><br><small>Attention maps, CoT</small></td>
+        <td>~16GB (hosted)</td>
+        <td>Chat, RAG, summarization</td>
+      </tr>
+      <tr>
+        <td><strong>BERT-base-uncased</strong><br><small>Google · 2018</small></td>
+        <td><span class="tag tag-nlp">NLP / GenAI</span></td>
+        <td>110M</td>
+        <td>GLUE: 79.6</td>
+        <td><span class="speed-fast">Fast</span><br><small>~25ms GPU / ~120ms CPU</small></td>
+        <td><span class="expl-high">High</span><br><small>Attention, LIME, SHAP</small></td>
+        <td>440MB (fp32)</td>
+        <td>Classification, NER, QA</td>
+      </tr>
+      <tr>
+        <td><strong>MobileNetV3-Large</strong><br><small>Google · 2019</small></td>
+        <td><span class="tag tag-vision">Vision</span></td>
+        <td>5.4M</td>
+        <td>ImageNet Top-1: 75.2%</td>
+        <td><span class="speed-fast">Very Fast</span><br><small>~5ms CPU (mobile)</small></td>
+        <td><span class="expl-medium">Medium</span><br><small>Grad-CAM, saliency maps</small></td>
+        <td>22MB</td>
+        <td>Mobile apps, IoT, edge</td>
+      </tr>
+      <tr>
+        <td><strong>EfficientNet-B4</strong><br><small>Google Brain · 2019</small></td>
+        <td><span class="tag tag-vision">Vision</span></td>
+        <td>19M</td>
+        <td>ImageNet Top-1: 83.0%</td>
+        <td><span class="speed-medium">Medium</span><br><small>~40ms GPU / ~200ms CPU</small></td>
+        <td><span class="expl-high">High</span><br><small>Grad-CAM++, SHAP DeepExplainer</small></td>
+        <td>75MB</td>
+        <td>Medical imaging, inspection (server)</td>
+      </tr>
+      <tr>
+        <td><strong>XGBoost</strong><br><small>Chen &amp; Guestrin · 2016</small></td>
+        <td><span class="tag tag-tabular">Tabular</span></td>
+        <td>N/A (tree ensemble)</td>
+        <td>Kaggle: ~top 5% benchmark tasks</td>
+        <td><span class="speed-fast">Very Fast</span><br><small>&lt;1ms per sample</small></td>
+        <td><span class="expl-high">High</span><br><small>Native feature importance, SHAP TreeExplainer</small></td>
+        <td>&lt;50MB</td>
+        <td>Finance, fraud detection, risk scoring</td>
+      </tr>
+      <tr>
+        <td><strong>LightGBM</strong><br><small>Microsoft · 2017</small></td>
+        <td><span class="tag tag-tabular">Tabular</span></td>
+        <td>N/A (tree ensemble)</td>
+        <td>Matches or beats XGBoost on large datasets</td>
+        <td><span class="speed-fast">Fastest Tabular</span><br><small>&lt;0.5ms per sample</small></td>
+        <td><span class="expl-high">High</span><br><small>SHAP TreeExplainer, permutation importance</small></td>
+        <td>&lt;30MB</td>
+        <td>Large-scale tabular, recommendations</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ANALYSIS -->
+<h2>4. Analysis</h2>
+<div class="analysis-grid">
+
+  <div class="acard nlp">
+    <div class="acard-domain">NLP / Generative AI</div>
+    <h3>GPT-4o-mini</h3>
+    <p>Useful for tasks that need generation and broad language understanding without fine-tuning. The API is the only practical access point — you're not running this locally. Explainability works at the behavioral level: you can log chain-of-thought outputs and inspect reasoning steps, but there's no access to internal activations or attention weights. That's fine for many applications; it becomes a problem in regulated contexts that need structural audit trails.</p>
+    <ul class="sw-list strength">
+      <li>Broad zero/few-shot capability</li>
+      <li>Strong reasoning via CoT</li>
+      <li>No fine-tuning required for most tasks</li>
+    </ul>
+    <ul class="sw-list weakness">
+      <li>No local deployment; API dependency</li>
+      <li>Cost scales with token volume</li>
+      <li>Low structural explainability</li>
+    </ul>
+  </div>
+
+  <div class="acard nlp">
+    <div class="acard-domain">NLP / Generative AI</div>
+    <h3>BERT-base-uncased</h3>
+    <p>At 110M parameters, BERT runs on a standard server without GPU, which matters when you're trying to self-host. Attention visualization works, SHAP integration is well-documented in the HuggingFace ecosystem, and fine-tuning on domain-specific data is straightforward. The catch: BERT is an encoder only. It classifies and extracts spans — it does not generate text. For structured NLP classification tasks where you need explainability and don't want an API dependency, it's a practical first choice.</p>
+    <ul class="sw-list strength">
+      <li>Self-hostable on modest hardware</li>
+      <li>Attention-based explanations are practical</li>
+      <li>Strong fine-tuning ecosystem (HuggingFace)</li>
+    </ul>
+    <ul class="sw-list weakness">
+      <li>No generation capability</li>
+      <li>Requires task-specific fine-tuning</li>
+      <li>Outperformed by larger models on complex tasks</li>
+    </ul>
+  </div>
+
+  <div class="acard vision">
+    <div class="acard-domain">Computer Vision</div>
+    <h3>MobileNetV3-Large</h3>
+    <p>5.4M parameters, 22MB on disk, ~5ms on a mid-range mobile CPU. This model exists specifically for on-device inference, and it delivers on that constraint. Grad-CAM heatmaps are interpretable — you can show which image region drove the prediction, which is useful for both debugging and user-facing explanations. The 75.2% Top-1 ceiling is real; if the task requires distinguishing between 200 fine-grained categories, this isn't the model. For typical consumer classification tasks on Android or iOS, it works.</p>
+    <ul class="sw-list strength">
+      <li>Deployable on Android/iOS (TFLite, CoreML)</li>
+      <li>~5ms inference on CPU</li>
+      <li>Grad-CAM explanations are meaningful</li>
+    </ul>
+    <ul class="sw-list weakness">
+      <li>75.2% Top-1 — insufficient for high-stakes tasks</li>
+      <li>Limited capacity for fine-grained recognition</li>
+    </ul>
+  </div>
+
+  <div class="acard vision">
+    <div class="acard-domain">Computer Vision</div>
+    <h3>EfficientNet-B4</h3>
+    <p>Compound scaling — scaling depth, width, and resolution together — gets EfficientNet-B4 to 83% ImageNet Top-1 at 19M parameters. That's a notably good accuracy-to-size ratio compared to older architectures. Grad-CAM++ produces clean localization maps, and SHAP DeepExplainer works without too much overhead. The model doesn't fit on mobile without quantization, but for server-side pipelines in medical imaging or industrial inspection, the accuracy gain over MobileNet is worth the compute cost.</p>
+    <ul class="sw-list strength">
+      <li>Strong accuracy at moderate size</li>
+      <li>Grad-CAM++ gives clear localization</li>
+      <li>Well-supported in TF and PyTorch</li>
+    </ul>
+    <ul class="sw-list weakness">
+      <li>Too large for edge/mobile without quantization</li>
+      <li>Training from scratch is compute-heavy</li>
+    </ul>
+  </div>
+
+  <div class="acard tabular">
+    <div class="acard-domain">Tabular Data</div>
+    <h3>XGBoost</h3>
+    <p>XGBoost gives you feature importance scores natively, and SHAP's TreeExplainer runs in polynomial time against tree ensembles — so per-prediction explanations are fast enough to use in production. That combination is hard to match with any neural approach. The model competes well across most structured prediction tasks, especially once you've done hyperparameter tuning. Training is slower than LightGBM on large datasets, which is the main practical limitation.</p>
+    <ul class="sw-list strength">
+      <li>Native feature importance + SHAP</li>
+      <li>Robust to missing values</li>
+      <li>Sub-millisecond inference</li>
+    </ul>
+    <ul class="sw-list weakness">
+      <li>Slower training than LightGBM on large datasets</li>
+      <li>More memory-intensive on wide datasets</li>
+    </ul>
+  </div>
+
+  <div class="acard tabular">
+    <div class="acard-domain">Tabular Data</div>
+    <h3>LightGBM</h3>
+    <p>Leaf-wise tree growth rather than level-wise makes LightGBM faster to train and leaner in memory, which becomes obvious once you're working with tens of millions of rows. SHAP support is identical to XGBoost in practice. The known failure mode is overfitting on small datasets — leaf-wise growth is aggressive, and without regularization it will memorize training data. On large datasets with reasonable tuning, it tends to be the fastest option in the tabular space.</p>
+    <ul class="sw-list strength">
+      <li>Fastest training of any model here</li>
+      <li>Memory-efficient on wide, sparse data</li>
+      <li>Full SHAP TreeExplainer support</li>
+    </ul>
+    <ul class="sw-list weakness">
+      <li>Prone to overfit on small datasets</li>
+      <li>Categorical handling requires preprocessing</li>
+    </ul>
+  </div>
+
+</div>
+
+<!-- RECOMMENDATIONS -->
+<h2>5. Recommendations</h2>
+<div class="reco-grid">
+  <div class="reco-card">
+    <div class="scenario">Scenario 01</div>
+    <h4>Customer Support Chatbot</h4>
+    <p>Use <strong>GPT-4o-mini</strong>. The task needs generation and zero-shot flexibility. Accuracy on a wide range of intents justifies the API cost. Explainability is handled at the application layer via CoT logging.</p>
+  </div>
+  <div class="reco-card">
+    <div class="scenario">Scenario 02</div>
+    <h4>Document Classification (Legal / Compliance)</h4>
+    <p>Use <strong>BERT-base</strong> fine-tuned on domain data. The task is purely classification, the model is self-hostable, and attention-based explanations satisfy audit requirements without third-party API dependency.</p>
+  </div>
+  <div class="reco-card">
+    <div class="scenario">Scenario 03</div>
+    <h4>Real-Time Mobile Image Recognition</h4>
+    <p>Use <strong>MobileNetV3-Large</strong>. The constraint is latency and memory on device. 75% ImageNet accuracy is sufficient for most consumer-facing classification tasks. TFLite export works out of the box.</p>
+  </div>
+  <div class="reco-card">
+    <div class="scenario">Scenario 04</div>
+    <h4>Medical Imaging Diagnosis (Server)</h4>
+    <p>Use <strong>EfficientNet-B4</strong> with Grad-CAM++. The accuracy advantage over MobileNet matters in high-stakes settings, and clinicians need localization heatmaps as part of any explainability requirement.</p>
+  </div>
+  <div class="reco-card">
+    <div class="scenario">Scenario 05</div>
+    <h4>Credit Risk Scoring</h4>
+    <p>Use <strong>XGBoost</strong> with SHAP. Regulatory frameworks (GDPR, ECOA) require explanations for adverse actions. SHAP TreeExplainer gives per-prediction feature attribution with low latency.</p>
+  </div>
+  <div class="reco-card">
+    <div class="scenario">Scenario 06</div>
+    <h4>Large-Scale Recommendation / Ranking</h4>
+    <p>Use <strong>LightGBM</strong>. Millions of rows, sub-millisecond inference, and efficient training make it the right tool. SHAP integration covers explainability requirements for business stakeholders.</p>
+  </div>
+</div>
+
+<!-- CONCLUSION -->
+<h2>6. Conclusion</h2>
+<div class="conclusion-box">
+  <p>No single model wins across all criteria. What this comparison makes clear is that the selection decision starts with constraints, not benchmarks. Deployment environment, latency budget, hardware target, and regulatory context should filter the candidate list before accuracy comparisons even begin.</p>
+  <p>Explainability and model scale tend to trade against each other. Tabular models are the most interpretable by a significant margin. BERT is manageable. GPT-scale models are structurally opaque — chain-of-thought logging helps, but it's a behavioral workaround, not a mechanistic explanation. If you're in a domain where a decision needs to be traceable and auditable, the model selection process has to start with that constraint.</p>
+  <p>The deployment gap also matters more than it looks on paper. EfficientNet-B4's 83% accuracy means nothing on a device where it runs out of memory. MobileNetV3 at 75% that actually ships is the better outcome. I found that framing each choice as "what is the minimum model that meets the deployment constraint?" produced cleaner decisions than starting with accuracy and working backwards.</p>
+</div>
+
+</body>
+</html>
